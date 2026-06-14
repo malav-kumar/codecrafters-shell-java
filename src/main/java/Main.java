@@ -7,7 +7,8 @@ public class Main {
             System.out.print("$ ");
             String input = sc.nextLine();
             if(input.equals("exit")) return;
-            System.out.println(input + ": command not found");
+            else if(input.equals("echo")) System.out.println(input);
+            else System.out.println(input + ": command not found");
         }
         
     }
