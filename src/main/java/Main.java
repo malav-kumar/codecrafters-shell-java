@@ -135,23 +135,29 @@ public class Main {
                         }
                     }
                 } else if (command.equals("jobs")) {
-                    List<BackgroundJob> runningJobs = new ArrayList<>();
-                    for (BackgroundJob job : backgroundJobs) {
-                        if (job.process().isAlive()) {
-                            runningJobs.add(job);
-                        }
-                    }
-
-                    for (int i = 0; i < runningJobs.size(); i++) {
-                        BackgroundJob job = runningJobs.get(i);
+                    List<BackgroundJob> toRemove = new ArrayList<>();
+                    for (int i = 0; i < backgroundJobs.size(); i++) {
+                        BackgroundJob job = backgroundJobs.get(i);
                         String marker = " ";
-                        if (i == runningJobs.size() - 1) {
+                        if (i == backgroundJobs.size() - 1) {
                             marker = "+";
-                        } else if (i == runningJobs.size() - 2) {
+                        } else if (i == backgroundJobs.size() - 2) {
                             marker = "-";
                         }
-                        output.println("[" + job.number() + "]" + marker + "  " + String.format("%-24s", "Running") + job.command());
+
+                        boolean alive = job.process().isAlive();
+                        String statusStr = alive ? "Running" : "Done";
+                        String displayCommand = job.command().trim();
+                        if (!alive) {
+                            if (displayCommand.endsWith("&")) {
+                                displayCommand = displayCommand.substring(0, displayCommand.length() - 1).trim();
+                            }
+                            toRemove.add(job);
+                        }
+
+                        output.println("[" + job.number() + "]" + marker + "  " + statusStr + "                 " + displayCommand);
                     }
+                    backgroundJobs.removeAll(toRemove);
                 } else {
                     Path executable = findExecutable(command);
                     if (executable == null) {
