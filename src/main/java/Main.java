@@ -28,9 +28,17 @@ public class Main {
             } else if (command.equals("cd")) {
                 String target = input.substring(3).trim();
                 Path targetPath = Path.of(target);
+                Path resolvedPath;
 
-                if (Files.isDirectory(targetPath)) {
-                    currentDirectory = targetPath.toAbsolutePath().normalize();
+                if (targetPath.isAbsolute()) {
+                    resolvedPath = targetPath.toAbsolutePath().normalize();
+                } else {
+                    // Resolve relative paths (./, ../, and plain subdir names) from the shell's current directory.
+                    resolvedPath = currentDirectory.resolve(targetPath).normalize();
+                }
+
+                if (Files.isDirectory(resolvedPath)) {
+                    currentDirectory = resolvedPath.normalize();
                 } else {
                     System.out.println("cd: " + target + ": No such file or directory");
                 }
