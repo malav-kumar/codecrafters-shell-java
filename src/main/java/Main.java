@@ -135,10 +135,22 @@ public class Main {
                         }
                     }
                 } else if (command.equals("jobs")) {
+                    List<BackgroundJob> runningJobs = new ArrayList<>();
                     for (BackgroundJob job : backgroundJobs) {
                         if (job.process().isAlive()) {
-                            output.println("[" + job.number() + "]+  " + String.format("%-24s", "Running") + job.command());
+                            runningJobs.add(job);
                         }
+                    }
+
+                    for (int i = 0; i < runningJobs.size(); i++) {
+                        BackgroundJob job = runningJobs.get(i);
+                        String marker = " ";
+                        if (i == runningJobs.size() - 1) {
+                            marker = "+";
+                        } else if (i == runningJobs.size() - 2) {
+                            marker = "-";
+                        }
+                        output.println("[" + job.number() + "]" + marker + "  " + String.format("%-24s", "Running") + job.command());
                     }
                 } else {
                     Path executable = findExecutable(command);
