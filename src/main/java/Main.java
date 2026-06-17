@@ -16,6 +16,7 @@ public class Main {
         List<BackgroundJob> backgroundJobs = new ArrayList<>();
 
         while (true) {
+            reapExitedJobs(backgroundJobs, System.out);
             System.out.print("$ ");
             String input = sc.nextLine();
             if (input.isBlank()) {
@@ -350,6 +351,30 @@ public class Main {
             String redirectStderrTo,
             boolean redirectStderrAppend
     ) {}
+
+    private static void reapExitedJobs(List<BackgroundJob> backgroundJobs, PrintStream output) {
+        List<BackgroundJob> toRemove = new ArrayList<>();
+        for (int i = 0; i < backgroundJobs.size(); i++) {
+            BackgroundJob job = backgroundJobs.get(i);
+            boolean alive = job.process().isAlive();
+            if (!alive) {
+                String marker = " ";
+                if (i == backgroundJobs.size() - 1) {
+                    marker = "+";
+                } else if (i == backgroundJobs.size() - 2) {
+                    marker = "-";
+                }
+
+                String displayCommand = job.command().trim();
+                if (displayCommand.endsWith("&")) {
+                    displayCommand = displayCommand.substring(0, displayCommand.length() - 1).trim();
+                }
+                toRemove.add(job);
+                output.println("[" + job.number() + "]" + marker + "  Done                 " + displayCommand);
+            }
+        }
+        backgroundJobs.removeAll(toRemove);
+    }
 
     private record BackgroundJob(
             int number,
