@@ -12,6 +12,7 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
         Path currentDirectory = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
+        int nextJobNumber = 1;
 
         while (true) {
             System.out.print("$ ");
@@ -28,6 +29,13 @@ public class Main {
             List<String> parts = parsed.args();
             if (parts.isEmpty()) {
                 continue;
+            }
+            boolean runInBackground = parts.get(parts.size() - 1).equals("&");
+            if (runInBackground) {
+                parts.remove(parts.size() - 1);
+                if (parts.isEmpty()) {
+                    continue;
+                }
             }
 
             Path redirectStdoutPath = null;
@@ -161,7 +169,12 @@ public class Main {
                     }
 
                     Process process = pb.start();
-                    process.waitFor();
+                    if (runInBackground) {
+                        output.println("[" + nextJobNumber + "] " + process.pid());
+                        nextJobNumber++;
+                    } else {
+                        process.waitFor();
+                    }
                 }
             } finally {
                 if (output != System.out) {
