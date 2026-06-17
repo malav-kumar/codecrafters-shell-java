@@ -125,6 +125,27 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
+            if (c == '\\' && inDoubleQuote) {
+                if (i + 1 < input.length()) {
+                    char next = input.charAt(i + 1);
+                    if (next == '"' || next == '\\') {
+                        current.append(next);
+                        tokenStarted = true;
+                        i++;
+                        continue;
+                    }
+                    // In double quotes, backslash only escapes specific chars for this stage.
+                    current.append('\\');
+                    current.append(next);
+                    tokenStarted = true;
+                    i++;
+                    continue;
+                }
+                current.append('\\');
+                tokenStarted = true;
+                continue;
+            }
+
             if (c == '\\' && !inSingleQuote && !inDoubleQuote) {
                 if (i + 1 < input.length()) {
                     current.append(input.charAt(i + 1));
