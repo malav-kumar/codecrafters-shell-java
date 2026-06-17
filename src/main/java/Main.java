@@ -30,16 +30,29 @@ public class Main {
                 continue;
             }
 
-            Path redirectPath = null;
+            Path redirectStdoutPath = null;
             if (parsed.redirectStdoutTo() != null) {
                 Path target = Path.of(parsed.redirectStdoutTo());
-                redirectPath = target.isAbsolute() ? target : currentDirectory.resolve(target).normalize();
+                redirectStdoutPath = target.isAbsolute() ? target : currentDirectory.resolve(target).normalize();
+            }
+
+            Path redirectStderrPath = null;
+            if (parsed.redirectStderrTo() != null) {
+                Path target = Path.of(parsed.redirectStderrTo());
+                redirectStderrPath = target.isAbsolute() ? target : currentDirectory.resolve(target).normalize();
+                // 2> should create/truncate the file even if nothing is written to stderr.
+                Files.newOutputStream(
+                        redirectStderrPath,
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.TRUNCATE_EXISTING,
+                        StandardOpenOption.WRITE
+                ).close();
             }
 
             PrintStream output = System.out;
-            if (redirectPath != null) {
+            if (redirectStdoutPath != null) {
                 output = new PrintStream(Files.newOutputStream(
-                        redirectPath,
+                        redirectStdoutPath,
                         StandardOpenOption.CREATE,
                         StandardOpenOption.TRUNCATE_EXISTING,
                         StandardOpenOption.WRITE
@@ -116,13 +129,18 @@ public class Main {
                     processCommand.addAll(parts);
 
                     ProcessBuilder pb = new ProcessBuilder(processCommand)
-                            .directory(currentDirectory.toFile())
-                            .redirectError(ProcessBuilder.Redirect.INHERIT);
+                            .directory(currentDirectory.toFile());
 
-                    if (redirectPath != null) {
-                        pb.redirectOutput(redirectPath.toFile());
+                    if (redirectStdoutPath != null) {
+                        pb.redirectOutput(redirectStdoutPath.toFile());
                     } else {
-                        pb.inheritIO();
+                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                    }
+
+                    if (redirectStderrPath != null) {
+                        pb.redirectError(redirectStderrPath.toFile());
+                    } else {
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
 
                     Process process = pb.start();
@@ -155,6 +173,7 @@ public class Main {
     private static ParsedCommand parseRedirection(List<String> tokens) {
         List<String> args = new ArrayList<>();
         String redirectStdoutTo = null;
+        String redirectStderrTo = null;
 
         for (int i = 0; i < tokens.size(); i++) {
             String token = tokens.get(i);
@@ -165,10 +184,16 @@ public class Main {
                 continue;
             }
 
+            if (token.equals("2>") && i + 1 < tokens.size()) {
+                redirectStderrTo = tokens.get(i + 1);
+                i++;
+                continue;
+            }
+
             args.add(token);
         }
 
-        return new ParsedCommand(args, redirectStdoutTo);
+        return new ParsedCommand(args, redirectStdoutTo, redirectStderrTo);
     }
 
     private static List<String> parseCommandLine(String input) {
@@ -246,5 +271,5 @@ public class Main {
         return tokens;
     }
 
-    private record ParsedCommand(List<String> args, String redirectStdoutTo) {}
+    private record ParsedCommand(List<String> args, String redirectStdoutTo, String redirectStderrTo) {}
 }
