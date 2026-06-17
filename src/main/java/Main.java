@@ -22,11 +22,14 @@ public class Main {
 
             if (command.equals("exit")) {
                 return;
+            } else if (command.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
             } else if (command.equals("echo")) {
                 System.out.println(input.substring(5));
             } else if (command.equals("type")) {
                 String target = input.substring(5);
                 if (target.equals("exit") ||
+                    target.equals("pwd") ||
                     target.equals("echo") ||
                     target.equals("type")) {
 
