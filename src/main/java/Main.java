@@ -51,11 +51,17 @@ public class Main {
 
             PrintStream output = System.out;
             if (redirectStdoutPath != null) {
+                List<StandardOpenOption> stdoutOptions = new ArrayList<>();
+                stdoutOptions.add(StandardOpenOption.CREATE);
+                stdoutOptions.add(StandardOpenOption.WRITE);
+                if (parsed.redirectStdoutAppend()) {
+                    stdoutOptions.add(StandardOpenOption.APPEND);
+                } else {
+                    stdoutOptions.add(StandardOpenOption.TRUNCATE_EXISTING);
+                }
                 output = new PrintStream(Files.newOutputStream(
                         redirectStdoutPath,
-                        StandardOpenOption.CREATE,
-                        StandardOpenOption.TRUNCATE_EXISTING,
-                        StandardOpenOption.WRITE
+                        stdoutOptions.toArray(new StandardOpenOption[0])
                 ));
             }
 
@@ -132,7 +138,11 @@ public class Main {
                             .directory(currentDirectory.toFile());
 
                     if (redirectStdoutPath != null) {
-                        pb.redirectOutput(redirectStdoutPath.toFile());
+                        if (parsed.redirectStdoutAppend()) {
+                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(redirectStdoutPath.toFile()));
+                        } else {
+                            pb.redirectOutput(redirectStdoutPath.toFile());
+                        }
                     } else {
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                     }
@@ -173,13 +183,22 @@ public class Main {
     private static ParsedCommand parseRedirection(List<String> tokens) {
         List<String> args = new ArrayList<>();
         String redirectStdoutTo = null;
+        boolean redirectStdoutAppend = false;
         String redirectStderrTo = null;
 
         for (int i = 0; i < tokens.size(); i++) {
             String token = tokens.get(i);
 
+            if ((token.equals(">>") || token.equals("1>>")) && i + 1 < tokens.size()) {
+                redirectStdoutTo = tokens.get(i + 1);
+                redirectStdoutAppend = true;
+                i++;
+                continue;
+            }
+
             if ((token.equals(">") || token.equals("1>")) && i + 1 < tokens.size()) {
                 redirectStdoutTo = tokens.get(i + 1);
+                redirectStdoutAppend = false;
                 i++;
                 continue;
             }
@@ -193,7 +212,7 @@ public class Main {
             args.add(token);
         }
 
-        return new ParsedCommand(args, redirectStdoutTo, redirectStderrTo);
+        return new ParsedCommand(args, redirectStdoutTo, redirectStdoutAppend, redirectStderrTo);
     }
 
     private static List<String> parseCommandLine(String input) {
@@ -271,5 +290,10 @@ public class Main {
         return tokens;
     }
 
-    private record ParsedCommand(List<String> args, String redirectStdoutTo, String redirectStderrTo) {}
+    private record ParsedCommand(
+            List<String> args,
+            String redirectStdoutTo,
+            boolean redirectStdoutAppend,
+            String redirectStderrTo
+    ) {}
 }
