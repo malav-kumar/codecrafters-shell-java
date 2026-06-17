@@ -2,50 +2,76 @@ import java.util.Scanner;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
 
-        while(true){
+        while (true) {
             System.out.print("$ ");
             String input = sc.nextLine();
+            if (input.isBlank()) {
+                continue;
+            }
 
-            if(input.equals("exit")){
+            String[] parts = input.trim().split("\\s+");
+            String command = parts[0];
+
+            if (command.equals("exit")) {
                 return;
-            }
-            else if(input.startsWith("echo")){
+            } else if (command.equals("echo")) {
                 System.out.println(input.substring(5));
-            }
-            else if(input.startsWith("type")){
-                if(input.substring(5).equals("exit") ||
-                   input.substring(5).equals("echo") ||
-                   input.substring(5).equals("type")){
+            } else if (command.equals("type")) {
+                String target = input.substring(5);
+                if (target.equals("exit") ||
+                    target.equals("echo") ||
+                    target.equals("type")) {
 
-                    System.out.println(input.substring(5) + " is a shell builtin");
-                }
-                else{
-                    String pathEnv = System.getenv("PATH");
-                    boolean found = false;
+                    System.out.println(target + " is a shell builtin");
+                } else {
+                    Path executable = findExecutable(target);
 
-                    for(String dir : pathEnv.split(File.pathSeparator)){
-                        Path path = Path.of(dir, input.substring(5));
-
-                        if(Files.exists(path) && Files.isExecutable(path)){
-                            System.out.println(input.substring(5) + " is " + path);
-                            found = true;
-                            break;
-                        }
-                    }
-
-                    if(!found){
-                        System.out.println(input.substring(5) + ": not found");
+                    if (executable != null) {
+                        System.out.println(target + " is " + executable);
+                    } else {
+                        System.out.println(target + ": not found");
                     }
                 }
-            }
-            else{
-                System.out.println(input + ": command not found");
+            } else {
+                Path executable = findExecutable(command);
+                if (executable == null) {
+                    System.out.println(input + ": command not found");
+                    continue;
+                }
+
+                List<String> processCommand = new ArrayList<>();
+                processCommand.add(command);
+                processCommand.addAll(Arrays.asList(parts).subList(1, parts.length));
+
+                Process process = new ProcessBuilder(processCommand)
+                        .inheritIO()
+                        .start();
+                process.waitFor();
             }
         }
+    }
+
+    private static Path findExecutable(String name) {
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null || pathEnv.isEmpty()) {
+            return null;
+        }
+
+        for (String dir : pathEnv.split(File.pathSeparator)) {
+            Path path = Path.of(dir, name);
+            if (Files.exists(path) && Files.isExecutable(path)) {
+                return path;
+            }
+        }
+
+        return null;
     }
 }
