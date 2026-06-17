@@ -112,7 +112,8 @@ public class Main {
                         target.equals("cd") ||
                         target.equals("pwd") ||
                         target.equals("echo") ||
-                        target.equals("type")) {
+                        target.equals("type") ||
+                        target.equals("jobs")) {
 
                         output.println(target + " is a shell builtin");
                     } else {
@@ -124,6 +125,8 @@ public class Main {
                             output.println(target + ": not found");
                         }
                     }
+                } else if (command.equals("jobs")) {
+                    // Job listing is introduced in a later stage.
                 } else {
                     Path executable = findExecutable(command);
                     if (executable == null) {
