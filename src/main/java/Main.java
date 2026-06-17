@@ -9,6 +9,7 @@ import java.util.List;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
+        Path currentDirectory = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
 
         while (true) {
             System.out.print("$ ");
@@ -23,12 +24,22 @@ public class Main {
             if (command.equals("exit")) {
                 return;
             } else if (command.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDirectory);
+            } else if (command.equals("cd")) {
+                String target = input.substring(3).trim();
+                Path targetPath = Path.of(target);
+
+                if (Files.isDirectory(targetPath)) {
+                    currentDirectory = targetPath.toAbsolutePath().normalize();
+                } else {
+                    System.out.println("cd: " + target + ": No such file or directory");
+                }
             } else if (command.equals("echo")) {
                 System.out.println(input.substring(5));
             } else if (command.equals("type")) {
                 String target = input.substring(5);
                 if (target.equals("exit") ||
+                    target.equals("cd") ||
                     target.equals("pwd") ||
                     target.equals("echo") ||
                     target.equals("type")) {
@@ -55,6 +66,7 @@ public class Main {
                 processCommand.addAll(Arrays.asList(parts).subList(1, parts.length));
 
                 Process process = new ProcessBuilder(processCommand)
+                        .directory(currentDirectory.toFile())
                         .inheritIO()
                         .start();
                 process.waitFor();
