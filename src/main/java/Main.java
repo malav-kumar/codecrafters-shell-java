@@ -125,6 +125,18 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
+            if (c == '\\' && !inSingleQuote && !inDoubleQuote) {
+                if (i + 1 < input.length()) {
+                    current.append(input.charAt(i + 1));
+                    tokenStarted = true;
+                    i++;
+                } else {
+                    current.append('\\');
+                    tokenStarted = true;
+                }
+                continue;
+            }
+
             if (c == '\'' && !inDoubleQuote) {
                 inSingleQuote = !inSingleQuote;
                 tokenStarted = true;
