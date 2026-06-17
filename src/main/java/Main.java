@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.StringJoiner;
 
 public class Main {
     public static void main(String[] args) throws Exception {
@@ -18,15 +19,18 @@ public class Main {
                 continue;
             }
 
-            String[] parts = input.trim().split("\\s+");
-            String command = parts[0];
+            List<String> parts = parseCommandLine(input);
+            if (parts.isEmpty()) {
+                continue;
+            }
+            String command = parts.get(0);
 
             if (command.equals("exit")) {
                 return;
             } else if (command.equals("pwd")) {
                 System.out.println(currentDirectory);
             } else if (command.equals("cd")) {
-                String target = input.substring(3).trim();
+                String target = parts.size() > 1 ? parts.get(1) : "";
 
                 if (target.equals("~")) {
                     String home = System.getenv("HOME");
@@ -54,9 +58,13 @@ public class Main {
                     System.out.println("cd: " + target + ": No such file or directory");
                 }
             } else if (command.equals("echo")) {
-                System.out.println(input.substring(5));
+                StringJoiner output = new StringJoiner(" ");
+                for (int i = 1; i < parts.size(); i++) {
+                    output.add(parts.get(i));
+                }
+                System.out.println(output);
             } else if (command.equals("type")) {
-                String target = input.substring(5);
+                String target = parts.size() > 1 ? parts.get(1) : "";
                 if (target.equals("exit") ||
                     target.equals("cd") ||
                     target.equals("pwd") ||
@@ -81,8 +89,7 @@ public class Main {
                 }
 
                 List<String> processCommand = new ArrayList<>();
-                processCommand.add(command);
-                processCommand.addAll(Arrays.asList(parts).subList(1, parts.length));
+                processCommand.addAll(parts);
 
                 Process process = new ProcessBuilder(processCommand)
                         .directory(currentDirectory.toFile())
@@ -107,5 +114,40 @@ public class Main {
         }
 
         return null;
+    }
+
+    private static List<String> parseCommandLine(String input) {
+        List<String> tokens = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean inSingleQuote = false;
+        boolean tokenStarted = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (c == '\'') {
+                inSingleQuote = !inSingleQuote;
+                tokenStarted = true;
+                continue;
+            }
+
+            if (Character.isWhitespace(c) && !inSingleQuote) {
+                if (tokenStarted) {
+                    tokens.add(current.toString());
+                    current.setLength(0);
+                    tokenStarted = false;
+                }
+                continue;
+            }
+
+            current.append(c);
+            tokenStarted = true;
+        }
+
+        if (tokenStarted) {
+            tokens.add(current.toString());
+        }
+
+        return tokens;
     }
 }
