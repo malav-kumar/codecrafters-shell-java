@@ -26,6 +26,36 @@ public class Main {
             if (tokens.isEmpty()) {
                 continue;
             }
+
+            List<List<String>> pipelineSegments = splitByPipe(tokens);
+            if (pipelineSegments.size() > 1) {
+                List<ParsedCommand> parsedSegments = new ArrayList<>();
+                for (List<String> segment : pipelineSegments) {
+                    if (segment.isEmpty()) {
+                        parsedSegments = null;
+                        break;
+                    }
+                    parsedSegments.add(parseRedirection(segment));
+                }
+
+                if (parsedSegments == null || parsedSegments.isEmpty()) {
+                    continue;
+                }
+
+                List<String> lastArgs = parsedSegments.get(parsedSegments.size() - 1).args();
+                boolean runInBackground = !lastArgs.isEmpty() && lastArgs.get(lastArgs.size() - 1).equals("&");
+                if (runInBackground) {
+                    lastArgs.remove(lastArgs.size() - 1);
+                }
+
+                try {
+                    executePipeline(parsedSegments, currentDirectory, runInBackground, backgroundJobs, input);
+                } catch (PipelineCommandNotFoundException e) {
+                    System.out.println(e.getMessage());
+                }
+                continue;
+            }
+
             ParsedCommand parsed = parseRedirection(tokens);
             List<String> parts = parsed.args();
             if (parts.isEmpty()) {
@@ -39,23 +69,11 @@ public class Main {
                 }
             }
 
-            Path redirectStdoutPath = null;
-            if (parsed.redirectStdoutTo() != null) {
-                Path target = Path.of(parsed.redirectStdoutTo());
-                redirectStdoutPath = target.isAbsolute() ? target : currentDirectory.resolve(target).normalize();
-            }
+            Path redirectStdoutPath = resolveRedirectPath(parsed.redirectStdoutTo(), currentDirectory);
 
-            Path redirectStderrPath = null;
-            if (parsed.redirectStderrTo() != null) {
-                Path target = Path.of(parsed.redirectStderrTo());
-                redirectStderrPath = target.isAbsolute() ? target : currentDirectory.resolve(target).normalize();
-                // Stderr redirection should create the file even if nothing is written.
-                Files.newOutputStream(
-                        redirectStderrPath,
-                        StandardOpenOption.CREATE,
-                        parsed.redirectStderrAppend() ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING,
-                        StandardOpenOption.WRITE
-                ).close();
+            Path redirectStderrPath = resolveRedirectPath(parsed.redirectStderrTo(), currentDirectory);
+            if (redirectStderrPath != null) {
+                prepareStderrRedirectFile(redirectStderrPath, parsed.redirectStderrAppend());
             }
 
             PrintStream output = System.out;
@@ -181,25 +199,8 @@ public class Main {
                     ProcessBuilder pb = new ProcessBuilder(processCommand)
                             .directory(currentDirectory.toFile());
 
-                    if (redirectStdoutPath != null) {
-                        if (parsed.redirectStdoutAppend()) {
-                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(redirectStdoutPath.toFile()));
-                        } else {
-                            pb.redirectOutput(redirectStdoutPath.toFile());
-                        }
-                    } else {
-                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                    }
-
-                    if (redirectStderrPath != null) {
-                        if (parsed.redirectStderrAppend()) {
-                            pb.redirectError(ProcessBuilder.Redirect.appendTo(redirectStderrPath.toFile()));
-                        } else {
-                            pb.redirectError(redirectStderrPath.toFile());
-                        }
-                    } else {
-                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                    }
+                    configureStdoutRedirect(pb, redirectStdoutPath, parsed.redirectStdoutAppend());
+                    configureStderrRedirect(pb, redirectStderrPath, parsed.redirectStderrAppend());
 
                     Process process = pb.start();
                     if (runInBackground) {
@@ -232,6 +233,124 @@ public class Main {
         }
 
         return null;
+    }
+
+    private static List<List<String>> splitByPipe(List<String> tokens) {
+        List<List<String>> segments = new ArrayList<>();
+        List<String> current = new ArrayList<>();
+
+        for (String token : tokens) {
+            if (token.equals("|")) {
+                segments.add(current);
+                current = new ArrayList<>();
+            } else {
+                current.add(token);
+            }
+        }
+        segments.add(current);
+        return segments;
+    }
+
+    private static Path resolveRedirectPath(String target, Path currentDirectory) {
+        if (target == null) {
+            return null;
+        }
+        Path path = Path.of(target);
+        return path.isAbsolute() ? path : currentDirectory.resolve(path).normalize();
+    }
+
+    private static void prepareStderrRedirectFile(Path redirectStderrPath, boolean append) throws Exception {
+        Files.newOutputStream(
+                redirectStderrPath,
+                StandardOpenOption.CREATE,
+                append ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING,
+                StandardOpenOption.WRITE
+        ).close();
+    }
+
+    private static void configureStdoutRedirect(ProcessBuilder pb, Path redirectStdoutPath, boolean append) {
+        if (redirectStdoutPath != null) {
+            if (append) {
+                pb.redirectOutput(ProcessBuilder.Redirect.appendTo(redirectStdoutPath.toFile()));
+            } else {
+                pb.redirectOutput(redirectStdoutPath.toFile());
+            }
+        } else {
+            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+        }
+    }
+
+    private static void configureStderrRedirect(ProcessBuilder pb, Path redirectStderrPath, boolean append) {
+        if (redirectStderrPath != null) {
+            if (append) {
+                pb.redirectError(ProcessBuilder.Redirect.appendTo(redirectStderrPath.toFile()));
+            } else {
+                pb.redirectError(redirectStderrPath.toFile());
+            }
+        } else {
+            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+        }
+    }
+
+    private static void executePipeline(
+            List<ParsedCommand> segments,
+            Path currentDirectory,
+            boolean runInBackground,
+            List<BackgroundJob> backgroundJobs,
+            String input
+    ) throws Exception {
+        List<ProcessBuilder> builders = new ArrayList<>();
+
+        for (int i = 0; i < segments.size(); i++) {
+            ParsedCommand parsed = segments.get(i);
+            List<String> parts = parsed.args();
+            if (parts.isEmpty()) {
+                throw new PipelineCommandNotFoundException(input + ": command not found");
+            }
+
+            String command = parts.get(0);
+            if (findExecutable(command) == null) {
+                throw new PipelineCommandNotFoundException(input + ": command not found");
+            }
+
+            ProcessBuilder pb = new ProcessBuilder(parts).directory(currentDirectory.toFile());
+
+            Path redirectStderrPath = resolveRedirectPath(parsed.redirectStderrTo(), currentDirectory);
+            if (redirectStderrPath != null) {
+                prepareStderrRedirectFile(redirectStderrPath, parsed.redirectStderrAppend());
+            }
+            configureStderrRedirect(pb, redirectStderrPath, parsed.redirectStderrAppend());
+
+            if (i == segments.size() - 1) {
+                Path redirectStdoutPath = resolveRedirectPath(parsed.redirectStdoutTo(), currentDirectory);
+                configureStdoutRedirect(pb, redirectStdoutPath, parsed.redirectStdoutAppend());
+            }
+
+            if (i == 0) {
+                pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+            }
+
+            builders.add(pb);
+        }
+
+        List<Process> processes = ProcessBuilder.startPipeline(builders);
+        Process lastProcess = processes.get(processes.size() - 1);
+
+        if (runInBackground) {
+            int jobNumber = nextAvailableJobNumber(backgroundJobs);
+            System.out.println("[" + jobNumber + "] " + lastProcess.pid());
+            backgroundJobs.add(new BackgroundJob(jobNumber, lastProcess, input));
+        } else {
+            for (Process process : processes) {
+                process.waitFor();
+            }
+        }
+    }
+
+    private static class PipelineCommandNotFoundException extends Exception {
+        PipelineCommandNotFoundException(String message) {
+            super(message);
+        }
     }
 
     private static ParsedCommand parseRedirection(List<String> tokens) {
@@ -330,6 +449,16 @@ public class Main {
             if (c == '"' && !inSingleQuote) {
                 inDoubleQuote = !inDoubleQuote;
                 tokenStarted = true;
+                continue;
+            }
+
+            if (c == '|' && !inSingleQuote && !inDoubleQuote) {
+                if (tokenStarted) {
+                    tokens.add(current.toString());
+                    current.setLength(0);
+                    tokenStarted = false;
+                }
+                tokens.add("|");
                 continue;
             }
 
