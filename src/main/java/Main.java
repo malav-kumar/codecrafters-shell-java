@@ -13,6 +13,7 @@ public class Main {
         Scanner sc = new Scanner(System.in);
         Path currentDirectory = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
         int nextJobNumber = 1;
+        List<BackgroundJob> backgroundJobs = new ArrayList<>();
 
         while (true) {
             System.out.print("$ ");
@@ -134,7 +135,11 @@ public class Main {
                         }
                     }
                 } else if (command.equals("jobs")) {
-                    // Job listing is introduced in a later stage.
+                    for (BackgroundJob job : backgroundJobs) {
+                        if (job.process().isAlive()) {
+                            output.println("[" + job.number() + "]+  " + String.format("%-24s", "Running") + job.command());
+                        }
+                    }
                 } else {
                     Path executable = findExecutable(command);
                     if (executable == null) {
@@ -171,6 +176,7 @@ public class Main {
                     Process process = pb.start();
                     if (runInBackground) {
                         output.println("[" + nextJobNumber + "] " + process.pid());
+                        backgroundJobs.add(new BackgroundJob(nextJobNumber, process, input));
                         nextJobNumber++;
                     } else {
                         process.waitFor();
@@ -325,5 +331,11 @@ public class Main {
             boolean redirectStdoutAppend,
             String redirectStderrTo,
             boolean redirectStderrAppend
+    ) {}
+
+    private record BackgroundJob(
+            int number,
+            Process process,
+            String command
     ) {}
 }
