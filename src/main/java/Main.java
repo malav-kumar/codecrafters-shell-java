@@ -147,6 +147,16 @@ public class Main {
                         }
 
                         boolean alive = job.process().isAlive();
+                        if (alive) {
+                            try {
+                                if (job.process().waitFor(10, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                                    alive = false;
+                                }
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                        }
+
                         String statusStr = alive ? "Running" : "Done";
                         String displayCommand = job.command().trim();
                         if (!alive) {
@@ -357,6 +367,15 @@ public class Main {
         for (int i = 0; i < backgroundJobs.size(); i++) {
             BackgroundJob job = backgroundJobs.get(i);
             boolean alive = job.process().isAlive();
+            if (alive) {
+                try {
+                    if (job.process().waitFor(10, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                        alive = false;
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             if (!alive) {
                 String marker = " ";
                 if (i == backgroundJobs.size() - 1) {
