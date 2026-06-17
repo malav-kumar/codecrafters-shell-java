@@ -40,11 +40,11 @@ public class Main {
             if (parsed.redirectStderrTo() != null) {
                 Path target = Path.of(parsed.redirectStderrTo());
                 redirectStderrPath = target.isAbsolute() ? target : currentDirectory.resolve(target).normalize();
-                // 2> should create/truncate the file even if nothing is written to stderr.
+                // Stderr redirection should create the file even if nothing is written.
                 Files.newOutputStream(
                         redirectStderrPath,
                         StandardOpenOption.CREATE,
-                        StandardOpenOption.TRUNCATE_EXISTING,
+                        parsed.redirectStderrAppend() ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING,
                         StandardOpenOption.WRITE
                 ).close();
             }
@@ -148,7 +148,11 @@ public class Main {
                     }
 
                     if (redirectStderrPath != null) {
-                        pb.redirectError(redirectStderrPath.toFile());
+                        if (parsed.redirectStderrAppend()) {
+                            pb.redirectError(ProcessBuilder.Redirect.appendTo(redirectStderrPath.toFile()));
+                        } else {
+                            pb.redirectError(redirectStderrPath.toFile());
+                        }
                     } else {
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
@@ -185,6 +189,7 @@ public class Main {
         String redirectStdoutTo = null;
         boolean redirectStdoutAppend = false;
         String redirectStderrTo = null;
+        boolean redirectStderrAppend = false;
 
         for (int i = 0; i < tokens.size(); i++) {
             String token = tokens.get(i);
@@ -203,8 +208,16 @@ public class Main {
                 continue;
             }
 
+            if (token.equals("2>>") && i + 1 < tokens.size()) {
+                redirectStderrTo = tokens.get(i + 1);
+                redirectStderrAppend = true;
+                i++;
+                continue;
+            }
+
             if (token.equals("2>") && i + 1 < tokens.size()) {
                 redirectStderrTo = tokens.get(i + 1);
+                redirectStderrAppend = false;
                 i++;
                 continue;
             }
@@ -212,7 +225,7 @@ public class Main {
             args.add(token);
         }
 
-        return new ParsedCommand(args, redirectStdoutTo, redirectStdoutAppend, redirectStderrTo);
+        return new ParsedCommand(args, redirectStdoutTo, redirectStdoutAppend, redirectStderrTo, redirectStderrAppend);
     }
 
     private static List<String> parseCommandLine(String input) {
@@ -294,6 +307,7 @@ public class Main {
             List<String> args,
             String redirectStdoutTo,
             boolean redirectStdoutAppend,
-            String redirectStderrTo
+            String redirectStderrTo,
+            boolean redirectStderrAppend
     ) {}
 }
