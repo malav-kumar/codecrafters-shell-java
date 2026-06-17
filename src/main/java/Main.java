@@ -12,7 +12,6 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
         Path currentDirectory = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
-        int nextJobNumber = 1;
         List<BackgroundJob> backgroundJobs = new ArrayList<>();
 
         while (true) {
@@ -204,9 +203,9 @@ public class Main {
 
                     Process process = pb.start();
                     if (runInBackground) {
-                        output.println("[" + nextJobNumber + "] " + process.pid());
-                        backgroundJobs.add(new BackgroundJob(nextJobNumber, process, input));
-                        nextJobNumber++;
+                        int jobNumber = nextAvailableJobNumber(backgroundJobs);
+                        output.println("[" + jobNumber + "] " + process.pid());
+                        backgroundJobs.add(new BackgroundJob(jobNumber, process, input));
                     } else {
                         process.waitFor();
                     }
@@ -361,6 +360,22 @@ public class Main {
             String redirectStderrTo,
             boolean redirectStderrAppend
     ) {}
+
+    private static int nextAvailableJobNumber(List<BackgroundJob> backgroundJobs) {
+        boolean[] used = new boolean[backgroundJobs.size() + 2];
+        for (BackgroundJob job : backgroundJobs) {
+            int number = job.number();
+            if (number >= 0 && number < used.length) {
+                used[number] = true;
+            }
+        }
+        for (int i = 1; i < used.length; i++) {
+            if (!used[i]) {
+                return i;
+            }
+        }
+        return used.length;
+    }
 
     private static void reapExitedJobs(List<BackgroundJob> backgroundJobs, PrintStream output) {
         List<BackgroundJob> toRemove = new ArrayList<>();
